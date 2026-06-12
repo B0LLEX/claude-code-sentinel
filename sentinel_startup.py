@@ -14,10 +14,21 @@ today = now.strftime("%Y-%m-%d")
 hour  = now.hour
 wd    = now.weekday()  # 0=Mon ... 6=Sun
 
-# Autonomy schedule — override via env if your rhythm differs.
-AUTO_DAYS   = {int(d) for d in os.environ.get("SENTINEL_AUTO_DAYS", "1,2,3").split(",") if d.strip()}  # Tue,Wed,Thu (Mon=0)
-NIGHT_START = int(os.environ.get("SENTINEL_NIGHT_START", "20"))
-NIGHT_END   = int(os.environ.get("SENTINEL_NIGHT_END", "8"))
+# Autonomy schedule — override via env if your rhythm differs (Mon=0).
+def _env_schedule():
+    import sys as _sys
+    try:
+        days = {int(d) for d in os.environ.get("SENTINEL_AUTO_DAYS", "1,2,3").split(",") if d.strip()}
+        night_start = int(os.environ.get("SENTINEL_NIGHT_START", "20"))
+        night_end = int(os.environ.get("SENTINEL_NIGHT_END", "8"))
+    except ValueError:
+        _sys.stderr.write("sentinel: invalid schedule env value, using defaults (AUTO_DAYS=1,2,3 NIGHT=20-8)\n")
+        days, night_start, night_end = {1, 2, 3}, 20, 8
+    if not days:
+        _sys.stderr.write("sentinel: SENTINEL_AUTO_DAYS is empty — no autonomous days scheduled\n")
+    return days, night_start, night_end
+
+AUTO_DAYS, NIGHT_START, NIGHT_END = _env_schedule()
 
 # ── MODE DETECTION ────────────────────────────────────────────────────────────
 is_night = hour >= NIGHT_START or hour < NIGHT_END

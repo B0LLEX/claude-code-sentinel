@@ -31,6 +31,26 @@ def test_stop_noop_on_clear():
         assert r.returncode == 0
         assert not (pathlib.Path(tmp) / "raw" / "checkpoint.json").exists()
 
+def test_startup_survives_garbage_schedule_env():
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, SENTINEL_VAULT=tmp, SENTINEL_NIGHT_START="8am", SENTINEL_AUTO_DAYS="x,y")
+        r = subprocess.run([sys.executable, str(ROOT / "sentinel_startup.py")],
+                           capture_output=True, text=True, timeout=20, env=env)
+        assert r.returncode == 0, r.stderr
+        data = json.loads(r.stdout)
+        assert "SENTINEL" in data["hookSpecificOutput"]["additionalContext"]
+        assert "invalid schedule env value" in r.stderr
+
+def test_startup_schedule_env_override():
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, SENTINEL_VAULT=tmp, SENTINEL_AUTO_DAYS="0,1,2,3,4,5,6",
+                   SENTINEL_NIGHT_START="23", SENTINEL_NIGHT_END="0")
+        r = subprocess.run([sys.executable, str(ROOT / "sentinel_startup.py")],
+                           capture_output=True, text=True, timeout=20, env=env)
+        assert r.returncode == 0, r.stderr
+        ctx = json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"]
+        assert "AUTO MODE" in ctx, ctx[:300]
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_"):
