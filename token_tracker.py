@@ -3,9 +3,13 @@
 import argparse
 import json
 import datetime
-from pathlib import Path
+import pathlib
+import sys
 
-VAULT = Path.home() / "ObsidianVault"
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from sentinel_paths import vault
+
+VAULT = vault()
 STATE_FILE = VAULT / "ui_state.json"
 CONTEXT_LIMIT = 200_000
 

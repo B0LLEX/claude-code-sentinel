@@ -3,9 +3,14 @@ import json
 import re
 import datetime
 import html as html_mod
+import sys
 from pathlib import Path
 
-VAULT = Path.home() / "ObsidianVault"
+# Allow sentinel_paths to be imported when run as `streamlit run dashboard.py`
+sys.path.insert(0, str(Path(__file__).parent))
+from sentinel_paths import vault
+
+VAULT = vault()
 STATE_FILE = VAULT / "ui_state.json"
 TODAY = datetime.date.today().isoformat()
 CONTEXT_LIMIT = 200_000

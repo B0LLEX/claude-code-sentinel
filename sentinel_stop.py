@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
-# Usage: python3 sentinel_stop.py  (leser stdin JSON fra Claude Code Stop-hook)
-# Stop-hook — lagrer checkpoint, oppdaterer ui_state, fletter inn lærdommer
+# Usage: python3 sentinel_stop.py  (reads stdin JSON from Claude Code Stop hook)
+# Stop hook — saves checkpoint, updates ui_state, merges learnings
 
 import json, datetime, pathlib, sys
 
-VAULT = pathlib.Path.home() / "ObsidianVault"
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from sentinel_paths import vault
+
+VAULT = vault()
 now   = datetime.datetime.now()
 today = now.strftime("%Y-%m-%d")
 
-# Les hook-input
+# Read hook input
 try:
     data = json.loads(sys.stdin.read())
 except Exception:
@@ -37,20 +40,24 @@ state["last_op"]    = "session_end"
 state["updated_at"] = now.isoformat()
 ui_path.write_text(json.dumps(state, indent=2))
 
-# ── FLETT INN PENDING LEARNINGS ───────────────────────────────────────────────
+# ── MERGE PENDING LEARNINGS ───────────────────────────────────────────────────
 log_path = VAULT / "wiki" / "claude_learnings.md"
 if log_path.exists():
     content = log_path.read_text()
-    marker  = f"Siste sesjon: {today}"
+    marker  = f"Last session: {today}"
+    # Try to update the session marker; support both English and legacy Norwegian markers
+    # so existing vaults with "Siste sesjon:" are migrated gracefully.
     if marker not in content[:500]:
-        if "Siste sesjon:" in content:
-            content = content.replace("Siste sesjon:", marker, 1)
+        for old in ("Last session:", "Siste sesjon:"):
+            if old in content:
+                content = content.replace(old, marker, 1)
+                break
         else:
             content = f"{marker}\n\n{content}"
     pending_path = VAULT / "raw" / "pending_learnings.md"
     if pending_path.exists():
         pc = pending_path.read_text().strip()
         if pc:
-            content += f"\n\n---\n\n## Ny laerdom – {today}\n\n{pc}\n"
+            content += f"\n\n---\n\n## New learnings – {today}\n\n{pc}\n"
         pending_path.unlink()
     log_path.write_text(content)

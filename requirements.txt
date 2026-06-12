@@ -1,0 +1,2 @@
+# Only needed for dashboard.py — the hooks are stdlib-only
+streamlit>=1.56

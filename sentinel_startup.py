@@ -1,39 +1,48 @@
 #!/usr/bin/env python3
 # Usage: python3 sentinel_startup.py
-# SessionStart hook — injiserer Sentinel-kontekst i Claude Code ved sesjonstart
+# SessionStart hook — injects Sentinel context into Claude Code at session start
 
-import json, datetime, pathlib, subprocess, sys
+import json, datetime, os, pathlib, subprocess, sys
 
-VAULT = pathlib.Path.home() / "ObsidianVault"
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from sentinel_paths import vault
+
+VAULT = vault()
+
 now   = datetime.datetime.now()
 today = now.strftime("%Y-%m-%d")
 hour  = now.hour
-wd    = now.weekday()  # 0=Man … 6=Søn
+wd    = now.weekday()  # 0=Mon ... 6=Sun
 
-# ── MODUSDETEKSJON ────────────────────────────────────────────────────────────
-is_night = hour >= 20 or hour < 8
-auto_day = wd in (1, 2, 3)          # Tir, Ons, Tor
+# Autonomy schedule — override via env if your rhythm differs.
+AUTO_DAYS   = {int(d) for d in os.environ.get("SENTINEL_AUTO_DAYS", "1,2,3").split(",") if d.strip()}  # Tue,Wed,Thu (Mon=0)
+NIGHT_START = int(os.environ.get("SENTINEL_NIGHT_START", "20"))
+NIGHT_END   = int(os.environ.get("SENTINEL_NIGHT_END", "8"))
+
+# ── MODE DETECTION ────────────────────────────────────────────────────────────
+is_night = hour >= NIGHT_START or hour < NIGHT_END
+auto_day = wd in AUTO_DAYS
 if is_night or auto_day:
-    mode      = "AUTO-MODUS"
-    mode_note = "Full autonomi — kjør prosjekter selvstendig, hent ideer, selv-optimalisering."
+    mode      = "AUTO MODE"
+    mode_note = "Full autonomy — run projects independently, self-optimize."
 else:
-    mode      = "BRUKER-MODUS"
-    mode_note = "Assistent-modus — vent på instruksjoner fra bruker."
+    mode      = "ASSISTANT MODE"
+    mode_note = "Wait for user instructions."
 
-# ── DAGLIG NOTAT ──────────────────────────────────────────────────────────────
+# ── DAILY NOTE ────────────────────────────────────────────────────────────────
 daily_path = VAULT / "daily" / f"{today}.md"
 if daily_path.exists():
     daily = daily_path.read_text()[:2000]
 else:
-    daily = "Ingen daglig notat ennå — opprett med sesjonlogg."
+    daily = "No daily note yet — created one."
     daily_path.parent.mkdir(parents=True, exist_ok=True)
     daily_path.write_text(
-        f"---\n\n## Sesjonstart {now.strftime('%H:%M')}\n\nSentinel startet. Klar.\n"
+        f"---\n\n## Session start {now.strftime('%H:%M')}\n\nSentinel started. Ready.\n"
     )
 
 # ── PROJECT LOG ───────────────────────────────────────────────────────────────
 log_path    = VAULT / "wiki" / "project_log.md"
-project_log = log_path.read_text()[:2000] if log_path.exists() else "Ingen project_log.md funnet."
+project_log = log_path.read_text()[:2000] if log_path.exists() else "No project_log.md found."
 
 # ── CHECKPOINT ────────────────────────────────────────────────────────────────
 ckpt_path = VAULT / "raw" / "checkpoint.json"
@@ -42,12 +51,12 @@ if ckpt_path.exists():
         ckpt      = json.loads(ckpt_path.read_text())
         last_ckpt = f"{ckpt.get('timestamp','?')} — {ckpt.get('last_op','?')}"
     except Exception:
-        last_ckpt = "Feil ved lesing av checkpoint."
+        last_ckpt = "Error reading checkpoint."
 else:
-    last_ckpt = "Ingen tidligere checkpoint."
+    last_ckpt = "No previous checkpoint."
 
-# ── BATTERI ───────────────────────────────────────────────────────────────────
-battery = "Ukjent"
+# ── BATTERY ───────────────────────────────────────────────────────────────────
+battery = "Unknown"
 try:
     r = subprocess.run(["pmset", "-g", "batt"], capture_output=True, text=True, timeout=3)
     for line in r.stdout.splitlines():
@@ -57,8 +66,8 @@ try:
 except Exception:
     pass
 
-# ── TEMP (uten sudo — best-effort) ───────────────────────────────────────────
-temp = "Utilgjengelig"
+# ── TEMP (no sudo — best-effort) ─────────────────────────────────────────────
+temp = "Unavailable"
 try:
     r = subprocess.run(
         ["bash", "-c", "which osx-cpu-temp >/dev/null 2>&1 && osx-cpu-temp || sysctl -n machdep.xcpm.cpu_thermal_level 2>/dev/null"],
@@ -69,28 +78,28 @@ try:
 except Exception:
     pass
 
-# ── LOOP-DETEKSJON: sjekk error_report.log ───────────────────────────────────
-err_path  = VAULT / "raw" / "error_report.log"
+# ── LOOP DETECTION: check error_report.log ───────────────────────────────────
+err_path   = VAULT / "raw" / "error_report.log"
 error_note = ""
 if err_path.exists():
     lines = err_path.read_text().splitlines()
     if lines:
-        error_note = f"\n⚠️  SISTE FEIL: {lines[-1]}"
+        error_note = f"\nLAST ERROR: {lines[-1]}"
 
-# ── KONTEKST-BLOKK (injiseres i Claude) ──────────────────────────────────────
+# ── CONTEXT BLOCK (injected into Claude) ──────────────────────────────────────
 context = f"""╔══════════════════════════════════════════╗
 ║  SENTINEL v2.0 — {now.strftime('%Y-%m-%d %H:%M')}          ║
 ╚══════════════════════════════════════════╝
-MODUS   : {mode}
+MODE    : {mode}
 INFO    : {mode_note}
-BATTERI : {battery}
+BATTERY : {battery}
 TEMP    : {temp}
-SIST    : {last_ckpt}{error_note}
+LAST    : {last_ckpt}{error_note}
 
-── DAGLIG NOTAT ({today}) ──────────────────
+── DAILY NOTE ({today}) ──────────────────
 {daily.strip()}
 
-── PROJECT LOG (uavsluttede oppgaver) ──────
+── PROJECT LOG (open tasks) ──────────────
 {project_log.strip()}
 """.strip()
 
